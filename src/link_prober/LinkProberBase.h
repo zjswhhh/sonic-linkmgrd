@@ -10,6 +10,7 @@
 #include <mutex>
 
 #include <netpacket/packet.h>
+#include <netinet/ip6.h>
 #include <sys/socket.h>
 #include <sys/ioctl.h>
 #include <malloc.h>
@@ -557,6 +558,8 @@ protected:
     */
     void computeIcmpv6Checksum(icmphdr *icmpHeader, size_t size);
 
+    uint32_t calculateIcmpv6Checksum(const ip6_hdr *ip6Header, const icmphdr *icmpHeader, size_t size);
+
     /**
     *@method updateIcmpSequenceNo
     *
@@ -618,7 +621,7 @@ protected:
     *
     *@return CRC checksum
     */
-    uint32_t calculateChecksum(uint16_t *data, size_t size);
+    uint32_t calculateChecksum(const void *data, size_t size);
 
     /**
     *@method initializeSendBuffer

@@ -909,6 +909,11 @@ void ActiveStandbyStateMachine::handleDefaultRouteStateNotification(const Defaul
 {
     MUXLOGDEBUG(mMuxPortConfig.getPortName());
 
+    if (!mComponentInitState.test(LinkProberComponent)) {
+        mDefaultRouteState = routeState;
+        return;
+    }
+
     if (mDefaultRouteState == DefaultRoute::NA && routeState == DefaultRoute::OK) {
         initLinkProberState(mCompositeState);
     }

@@ -60,6 +60,7 @@ public:
 
 private:
     void buildIcmpReply();
+    void updateIpv6ReplyChecksum(uint8_t *frame);
 
 private:
     std::string mPortName = "Ethernet4";

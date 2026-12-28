@@ -886,6 +886,22 @@ TEST_F(MuxManagerTest, ServerIpAddressFallsBackToIpv6)
     EXPECT_EQ(getBladeIpv4Address(port).to_string(), "2603:10e1:100:f::1");
 }
 
+TEST_F(MuxManagerTest, ServerIpAddressRejectsFamilyMismatchWithoutFallback)
+{
+    createPort(PortName, common::MuxPortConfig::ActiveStandby);
+    std::vector<swss::KeyOpFieldsValuesTuple> servers = {
+        {PortName, "SET", {{"server_ipv4", "2001:db8::1/128"}, {"server_ipv6", "2001:db8::2/128"}}},
+    };
+    processServerIpAddress(servers);
+    pollIoService(50);
+    EXPECT_EQ(getBladeIpv4Address(PortName).to_string(), ServerAddress);
+
+    servers = {{PortName, "SET", {{"server_ipv6", "192.0.2.1/32"}}}};
+    processServerIpAddress(servers);
+    pollIoService(50);
+    EXPECT_EQ(getBladeIpv4Address(PortName).to_string(), ServerAddress);
+}
+
 TEST_F(MuxManagerTest, SoCIpAddressPrefersIpv4)
 {
     std::string port = "Ethernet0";
@@ -914,6 +930,22 @@ TEST_F(MuxManagerTest, SoCIpAddressFallsBackToIpv6)
     EXPECT_EQ(getBladeIpv4Address(port).to_string(), "2603:10e1:100:f::2");
 }
 
+TEST_F(MuxManagerTest, SoCIpAddressRejectsFamilyMismatchWithoutFallback)
+{
+    createPort(PortName, common::MuxPortConfig::ActiveActive);
+    std::vector<swss::KeyOpFieldsValuesTuple> servers = {
+        {PortName, "SET", {{"soc_ipv4", "2001:db8::1/128"}, {"soc_ipv6", "2001:db8::2/128"}}},
+    };
+    processSoCIpAddress(servers);
+    pollIoService(50);
+    EXPECT_EQ(getBladeIpv4Address(PortName).to_string(), SoCAddress);
+
+    servers = {{PortName, "SET", {{"soc_ipv6", "192.0.2.1/32"}}}};
+    processSoCIpAddress(servers);
+    pollIoService(50);
+    EXPECT_EQ(getBladeIpv4Address(PortName).to_string(), SoCAddress);
+}
+
 void MuxManagerTest::enableDefaultRouteFeature(bool enabled)
 {
     mMuxManagerPtr->mMuxConfig.enableDefaultRouteFeature(enabled);
@@ -933,6 +965,8 @@ bool MuxManagerTest::isLinkProberInitialized(const std::string &port)
 
 TEST_F(MuxManagerTest, MissingIpv6LoopbacksDoNotBlockOtherPorts)
 {
+    using DefaultRoute = link_manager::LinkManagerStateMachineBase::DefaultRoute;
+    enableDefaultRouteFeature(true);
     std::vector<std::string> loopbackInterfaces = {"Loopback2|192.0.2.1/32", "Loopback3|192.0.2.2/32"};
     processLoopback2InterfaceInfo(loopbackInterfaces);
 
@@ -953,6 +987,17 @@ TEST_F(MuxManagerTest, MissingIpv6LoopbacksDoNotBlockOtherPorts)
     EXPECT_FALSE(isLinkProberInitialized("Ethernet4"));
     EXPECT_FALSE(isLinkProberInitialized("Ethernet0"));
     EXPECT_TRUE(isLinkProberInitialized("Ethernet8"));
+
+    mMuxManagerPtr->addOrUpdateMuxPortLinkState("Ethernet4", "up");
+    mMuxManagerPtr->addOrUpdateMuxPortMuxState("Ethernet4", "active");
+    mMuxManagerPtr->addOrUpdateDefaultRouteState(false, "na");
+    ASSERT_NO_THROW(pollIoService(50));
+    EXPECT_EQ(DefaultRoute::NA, getDefaultRouteState("Ethernet4"));
+
+    mMuxManagerPtr->addOrUpdateDefaultRouteState(false, "ok");
+    ASSERT_NO_THROW(pollIoService(50));
+    EXPECT_EQ(DefaultRoute::OK, getDefaultRouteState("Ethernet4"));
+    EXPECT_FALSE(isLinkProberInitialized("Ethernet4"));
 }
 
 TEST_F(MuxManagerTest, DefaultRouteUsesSelectedAddressFamily)

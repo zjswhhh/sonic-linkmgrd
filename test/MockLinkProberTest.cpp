@@ -130,7 +130,7 @@ void LinkProberMockTest::buildIcmpReply()
         memcpy(&rxIpHeader->ip6_dst, &txIpHeader->ip6_src, sizeof(rxIpHeader->ip6_dst));
         auto *icmpHeader = reinterpret_cast<icmphdr *>(mBuffer.data() + getPacketHeaderSize() - sizeof(icmphdr));
         icmpHeader->type = ICMP6_ECHO_REPLY;
-        mLinkProberPtr->computeIcmpv6Checksum(icmpHeader, getTxPacketSize() - getPacketHeaderSize() + sizeof(icmphdr));
+        updateIpv6ReplyChecksum(mBuffer.data());
         return;
     }
 
@@ -142,6 +142,15 @@ void LinkProberMockTest::buildIcmpReply()
     icmphdr *rxIcmpHeader = reinterpret_cast<icmphdr *>(mBuffer.data() + sizeof(ether_header) + sizeof(iphdr));
     rxIcmpHeader->type = 0;
     computeChecksum(rxIcmpHeader, sizeof(icmphdr) + getTxPacketSize() - getPacketHeaderSize());
+}
+
+void LinkProberMockTest::updateIpv6ReplyChecksum(uint8_t *frame)
+{
+    const auto *ipHeader = reinterpret_cast<const ip6_hdr *>(frame + sizeof(ether_header));
+    auto *icmpHeader = reinterpret_cast<icmphdr *>(frame + sizeof(ether_header) + sizeof(ip6_hdr));
+    icmpHeader->checksum = 0;
+    mLinkProberPtr->addChecksumCarryover(&icmpHeader->checksum,
+        mLinkProberPtr->calculateIcmpv6Checksum(ipHeader, icmpHeader, ntohs(ipHeader->ip6_plen)));
 }
 
 void LinkProberMockTest::receiveSelfIcmpReply()
@@ -159,8 +168,7 @@ void LinkProberMockTest::receivePeerIcmpReply()
     );
     memcpy(icmpPayload->uuid, PeerGuid.data, sizeof(icmpPayload->uuid));
     if (mMuxPortConfig.getBladeIpv4Address().is_v6()) {
-        auto *icmpHeader = reinterpret_cast<icmphdr *>(getRxBuffer().data() + getPacketHeaderSize() - sizeof(icmphdr));
-        mLinkProberPtr->computeIcmpv6Checksum(icmpHeader, getTxPacketSize() - getPacketHeaderSize() + sizeof(icmphdr));
+        updateIpv6ReplyChecksum(getRxBuffer().data());
     }
     std::string tempGuid;
     mLinkProberPtr->getGuidStr(icmpPayload, tempGuid);
@@ -338,6 +346,22 @@ TEST_F(LinkProberMockTest, Ipv6SelfAndPeerHeartbeats)
     receivePeerIcmpReply();
     handleRecv();
     runIoService();
+}
+
+TEST_F(LinkProberMockTest, Ipv6RejectsReplyWithInvalidChecksum)
+{
+    SetUp(common::MuxPortConfig::PortCableType::ActiveActive, true);
+    EXPECT_CALL(*getLinkManagerStateMachinePtr(),
+        handlePeerLinkProberStateChange(link_prober::LinkProberState::Label::PeerActive)).Times(0);
+
+    sendHeartbeat();
+    receivePeerIcmpReply();
+    setPeerGuidData("");
+    getRxBuffer()[getPacketHeaderSize() - sizeof(icmphdr) + offsetof(icmphdr, checksum)] ^= 1;
+    handleRecv();
+    runIoService();
+
+    EXPECT_TRUE(getLinkProberPtr()->getPeerGuidData().empty());
 }
 
 TEST_F(LinkProberMockTest, Ipv6PeerSwitchCommand)

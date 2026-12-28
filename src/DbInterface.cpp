@@ -787,6 +787,10 @@ void DbInterface::processServerIpAddress(std::vector<swss::KeyOpFieldsValuesTupl
             boost::system::error_code errorCode;
             boost::asio::ip::address ipAddress = boost::asio::ip::make_address(smartNicIpAddress, errorCode);
             if (!errorCode) {
+                if (ipAddress.is_v4() != (f == "server_ipv4")) {
+                    MUXLOGERROR(boost::format("%s: Address family mismatch for %s: %s") % portName % f % smartNicIpAddress);
+                    continue;
+                }
                 mMuxManagerPtr->addOrUpdateMuxPort(portName, ipAddress);
                 mServerIpPortMap[ipAddress] = portName;
             } else {
@@ -949,6 +953,10 @@ void DbInterface::processSoCIpAddress(std::vector<swss::KeyOpFieldsValuesTuple> 
             boost::system::error_code errorCode;
             boost::asio::ip::address ipAddress = boost::asio::ip::make_address(SoCIpAddress, errorCode);
             if (!errorCode) {
+                if (ipAddress.is_v4() != (f == "soc_ipv4")) {
+                    MUXLOGERROR(boost::format("%s: Address family mismatch for %s: %s") % portName % f % SoCIpAddress);
+                    continue;
+                }
                 mMuxManagerPtr->addOrUpdateMuxPortSoCAddress(portName, ipAddress);
             } else {
                 MUXLOGFATAL(boost::format("%s: Received invalid SoC IP: %s, error code: %d") %

@@ -302,10 +302,21 @@ void LinkProberBase::handleRecv(
             }
 
             icmpHeader = reinterpret_cast<icmphdr *> (mRxBuffer.data() + sizeof(ether_header) + sizeof(ip6_hdr));
-            if (icmpHeader->type != ICMP6_ECHO_REPLY) {
+            const size_t icmpSize = ntohs(ip6Header->ip6_plen);
+            const size_t frameSize = sizeof(ether_header) + sizeof(ip6_hdr) + icmpSize;
+            if (icmpHeader->type != ICMP6_ECHO_REPLY ||
+                icmpSize < sizeof(icmphdr) + sizeof(IcmpPayload) || frameSize > bytesTransferred) {
                 startRecv();
                 return;
             }
+
+            uint16_t checksum;
+            addChecksumCarryover(&checksum, calculateIcmpv6Checksum(ip6Header, icmpHeader, icmpSize));
+            if (checksum != 0) {
+                startRecv();
+                return;
+            }
+            bytesTransferred = frameSize;
 
             boost::asio::ip::address_v6::bytes_type sourceBytes;
             memcpy(sourceBytes.data(), &ip6Header->ip6_src, sourceBytes.size());
@@ -645,21 +656,23 @@ void LinkProberBase::sendHeartbeat(bool forceSend)
 }
 
 //
-// ---> calculateChecksum(uint16_t *data, size_t size);
+// ---> calculateChecksum(const void *data, size_t size);
 //
 // calculate ICMP payload checksum
 //
-uint32_t LinkProberBase::calculateChecksum(uint16_t *data, size_t size)
+uint32_t LinkProberBase::calculateChecksum(const void *data, size_t size)
 {
     uint32_t sum = 0;
+    const auto *bytes = static_cast<const uint8_t *>(data);
 
     while (size > 1) {
-        sum += ntohs(*data++);
-        size -= sizeof(uint16_t);
+        sum += (static_cast<uint32_t>(bytes[0]) << 8) | bytes[1];
+        bytes += 2;
+        size -= 2;
     }
 
     if (size) {
-        sum += ntohs(static_cast<uint16_t> ((*reinterpret_cast<uint8_t *> (data))));
+        sum += static_cast<uint32_t>(*bytes) << 8;
     }
 
     return sum;
@@ -685,9 +698,7 @@ void LinkProberBase::addChecksumCarryover(uint16_t *checksum, uint32_t sum)
 void LinkProberBase::computeChecksum(icmphdr *icmpHeader, size_t size)
 {
     icmpHeader->checksum = 0;
-    mIcmpChecksum = calculateChecksum(
-        reinterpret_cast<uint16_t *> (icmpHeader), size
-    );
+    mIcmpChecksum = calculateChecksum(icmpHeader, size);
     addChecksumCarryover(&icmpHeader->checksum, mIcmpChecksum);
 }
 
@@ -699,24 +710,27 @@ void LinkProberBase::computeChecksum(icmphdr *icmpHeader, size_t size)
 void LinkProberBase::computeChecksum(iphdr *ipHeader, size_t size)
 {
     ipHeader->check = 0;
-    mIpChecksum = calculateChecksum(
-        reinterpret_cast<uint16_t *> (ipHeader), size
-    );
+    mIpChecksum = calculateChecksum(ipHeader, size);
     addChecksumCarryover(&ipHeader->check, mIpChecksum);
+}
+
+uint32_t LinkProberBase::calculateIcmpv6Checksum(const ip6_hdr *ip6Header, const icmphdr *icmpHeader, size_t size)
+{
+    const uint32_t upperLayerPacketLength = htonl(static_cast<uint32_t>(size));
+    const uint32_t nextHeader = htonl(IPPROTO_ICMPV6);
+
+    return calculateChecksum(&ip6Header->ip6_src, sizeof(ip6Header->ip6_src)) +
+        calculateChecksum(&ip6Header->ip6_dst, sizeof(ip6Header->ip6_dst)) +
+        calculateChecksum(&upperLayerPacketLength, sizeof(upperLayerPacketLength)) +
+        calculateChecksum(&nextHeader, sizeof(nextHeader)) +
+        calculateChecksum(icmpHeader, size);
 }
 
 void LinkProberBase::computeIcmpv6Checksum(icmphdr *icmpHeader, size_t size)
 {
     icmpHeader->checksum = 0;
-    ip6_hdr *ip6Header = reinterpret_cast<ip6_hdr *> (mTxBuffer.data() + sizeof(ether_header));
-    uint32_t upperLayerPacketLength = htonl(static_cast<uint32_t>(size));
-    uint32_t nextHeader = htonl(IPPROTO_ICMPV6);
-
-    mIcmpChecksum = calculateChecksum(reinterpret_cast<uint16_t *>(&ip6Header->ip6_src), sizeof(ip6Header->ip6_src));
-    mIcmpChecksum += calculateChecksum(reinterpret_cast<uint16_t *>(&ip6Header->ip6_dst), sizeof(ip6Header->ip6_dst));
-    mIcmpChecksum += calculateChecksum(reinterpret_cast<uint16_t *>(&upperLayerPacketLength), sizeof(upperLayerPacketLength));
-    mIcmpChecksum += calculateChecksum(reinterpret_cast<uint16_t *>(&nextHeader), sizeof(nextHeader));
-    mIcmpChecksum += calculateChecksum(reinterpret_cast<uint16_t *> (icmpHeader), size);
+    const auto *ip6Header = reinterpret_cast<const ip6_hdr *>(mTxBuffer.data() + sizeof(ether_header));
+    mIcmpChecksum = calculateIcmpv6Checksum(ip6Header, icmpHeader, size);
     addChecksumCarryover(&icmpHeader->checksum, mIcmpChecksum);
 }
 
