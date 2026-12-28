@@ -319,6 +319,7 @@ TEST_F(LinkProberMockTest, RejectsRepliesFromOtherEndpoints)
             auto *header = reinterpret_cast<ip6_hdr *>(getRxBuffer().data() + sizeof(ether_header));
             auto source = boost::asio::ip::make_address_v6("fc02:1000::99").to_bytes();
             memcpy(&header->ip6_src, source.data(), source.size());
+            updateIpv6ReplyChecksum(getRxBuffer().data());
         } else {
             auto *header = reinterpret_cast<iphdr *>(getRxBuffer().data() + sizeof(ether_header));
             header->saddr = htonl(boost::asio::ip::make_address_v4("192.168.0.99").to_uint());

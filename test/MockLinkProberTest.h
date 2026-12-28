@@ -50,6 +50,7 @@ public:
     void computeChecksum(icmphdr* icmpHeader, size_t size) { mLinkProberPtr->computeChecksum(icmpHeader, size); }
     void handleRecv() { handleRecv(getTxPacketSize()); }
     void handleRecv(size_t bytesTransferred) { mLinkProberPtr->handleRecv(boost::system::error_code(), bytesTransferred); }
+    void updateIpv6ReplyChecksum(uint8_t *frame);
     void handleTimeout() { mLinkProberPtr->mReportHeartbeatReplyNotReceivedFuncPtr(link_prober::HeartbeatType::HEARTBEAT_SELF); }
     void receiveSelfIcmpReply();
     void receivePeerIcmpReply();
@@ -60,7 +61,6 @@ public:
 
 private:
     void buildIcmpReply();
-    void updateIpv6ReplyChecksum(uint8_t *frame);
 
 private:
     std::string mPortName = "Ethernet4";
