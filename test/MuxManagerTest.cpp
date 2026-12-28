@@ -951,6 +951,11 @@ void MuxManagerTest::enableDefaultRouteFeature(bool enabled)
     mMuxManagerPtr->mMuxConfig.enableDefaultRouteFeature(enabled);
 }
 
+void MuxManagerTest::enableSwitchoverMeasurement()
+{
+    mMuxManagerPtr->mMuxConfig.enableSwitchoverMeasurement(true);
+}
+
 link_manager::LinkManagerStateMachineBase::DefaultRoute MuxManagerTest::getDefaultRouteState(const std::string &port)
 {
     return mMuxManagerPtr->mPortMap.at(port)->getLinkManagerStateMachinePtr()->getDefaultRouteState();
@@ -967,6 +972,7 @@ TEST_F(MuxManagerTest, MissingIpv6LoopbacksDoNotBlockOtherPorts)
 {
     using DefaultRoute = link_manager::LinkManagerStateMachineBase::DefaultRoute;
     enableDefaultRouteFeature(true);
+    enableSwitchoverMeasurement();
     std::vector<std::string> loopbackInterfaces = {"Loopback2|192.0.2.1/32", "Loopback3|192.0.2.2/32"};
     processLoopback2InterfaceInfo(loopbackInterfaces);
 
@@ -1003,6 +1009,23 @@ TEST_F(MuxManagerTest, MissingIpv6LoopbacksDoNotBlockOtherPorts)
     updateLinkFailureDetectionState("Ethernet0", "Up", "NORMAL");
     mMuxManagerPtr->processResetSuspendTimer({"Ethernet4"});
     ASSERT_NO_THROW(pollIoService(50));
+
+    std::deque<swss::KeyOpFieldsValuesTuple> autoMode = {{"Ethernet4", "SET", {{"state", "auto"}}}};
+    processMuxPortConfigNotifiction(autoMode);
+    mMuxManagerPtr->addOrUpdateMuxPortMuxState("Ethernet4", "standby");
+    pollIoService(50);
+    ASSERT_EQ(getMode("Ethernet4"), common::MuxPortConfig::Mode::Auto);
+    const auto switchCount = mDbInterfacePtr->mSetMuxStateInvokeCount;
+    mMuxManagerPtr->addOrUpdatePeerLinkState("Ethernet4", "down");
+    ASSERT_NO_THROW(pollIoService(50));
+    EXPECT_EQ(mDbInterfacePtr->mSetMuxStateInvokeCount, switchCount);
+
+    setTimeoutIpv4_msec(0);
+    pollIoService(50);
+    const auto probeCount = mDbInterfacePtr->mProbeMuxStateInvokeCount;
+    mMuxManagerPtr->addOrUpdateMuxPortMuxState("Ethernet4", "unknown");
+    ASSERT_NO_THROW(pollIoService(50));
+    EXPECT_EQ(mDbInterfacePtr->mProbeMuxStateInvokeCount, probeCount + 1);
     EXPECT_FALSE(isLinkProberInitialized("Ethernet4"));
     EXPECT_FALSE(isLinkProberInitialized("Ethernet0"));
 }

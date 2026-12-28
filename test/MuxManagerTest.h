@@ -105,6 +105,7 @@ public:
     void setTimeoutIpv4_msec(uint32_t timeout_msec);
     void setTimeoutIpv6_msec(uint32_t timeout_msec);
     void enableDefaultRouteFeature(bool enabled);
+    void enableSwitchoverMeasurement();
     link_manager::LinkManagerStateMachineBase::DefaultRoute getDefaultRouteState(const std::string &port);
     bool isLinkProberInitialized(const std::string &port);
 
