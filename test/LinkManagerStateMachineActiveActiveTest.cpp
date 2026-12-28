@@ -841,6 +841,8 @@ TEST_F(LinkManagerStateMachineActiveActiveTest, PostPckLossMetricsEvent)
 
 TEST_F(LinkManagerStateMachineActiveActiveTest, PostPckLossUpdateAndResetEvent)
 {
+    setMuxActive();
+
     uint64_t unknownCount = 999;
     uint64_t totalCount = 10000;
 
