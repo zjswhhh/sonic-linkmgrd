@@ -1127,7 +1127,9 @@ void ActiveActiveStateMachine::switchMuxState(
 void ActiveActiveStateMachine::updateLinkFailureDetectionState(const std::string &linkFailureDetectionState,
         const std::string session_type)
 {
-    mHandleStateDbUpdateFnPtr(linkFailureDetectionState, session_type);
+    if (mComponentInitState.test(LinkProberComponent)) {
+        mHandleStateDbUpdateFnPtr(linkFailureDetectionState, session_type);
+    }
 }
 
 //
@@ -1450,7 +1452,9 @@ void ActiveActiveStateMachine::handleResetLinkProberPckLossCount()
 {
     MUXLOGDEBUG(boost::format("%s: reset link prober packet loss counts ") % mMuxPortConfig.getPortName());
 
-    mResetIcmpPacketCountsFnPtr();
+    if (mComponentInitState.test(LinkProberComponent)) {
+        mResetIcmpPacketCountsFnPtr();
+    }
 }
 
 } /* namespace link_manager */

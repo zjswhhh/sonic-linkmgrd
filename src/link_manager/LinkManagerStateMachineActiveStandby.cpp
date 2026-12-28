@@ -970,7 +970,9 @@ void ActiveStandbyStateMachine::handleResetLinkProberPckLossCount()
 {
     MUXLOGDEBUG(boost::format("%s: reset link prober packet loss counts ") % mMuxPortConfig.getPortName());
 
-    mResetIcmpPacketCountsFnPtr();
+    if (mComponentInitState.test(LinkProberComponent)) {
+        mResetIcmpPacketCountsFnPtr();
+    }
 }
 
 // ---> handleResetSuspendTimer();
@@ -981,7 +983,8 @@ void ActiveStandbyStateMachine::handleResetSuspendTimer()
 {
     MUXLOGDEBUG(boost::format("%s: reset heartbeat suspend timer") % mMuxPortConfig.getPortName());
 
-    if (ps(mCompositeState) == link_prober::LinkProberState::Label::Unknown &&
+    if (mComponentInitState.test(LinkProberComponent) &&
+        ps(mCompositeState) == link_prober::LinkProberState::Label::Unknown &&
         ms(mCompositeState) == mux_state::MuxState::Label::Active &&
         ls(mCompositeState) == link_state::LinkState::Label::Up) {
         mUnknownActiveUpBackoffFactor = 1;
@@ -1087,8 +1090,10 @@ void ActiveStandbyStateMachine::handleMuxWaitTimeout(boost::system::error_code e
         } else if (mMuxStateMachine.getWaitStateCause() == mux_state::WaitState::WaitStateCause::DriverUpdate) {
             MUXLOGTIMEOUT(mMuxPortConfig.getPortName(), "xcvrd timed out responding to linkmgrd", mCompositeState);
             // send switch active command to peer
-            mSendSwitchActiveCommandCause = link_manager::ActiveStandbyStateMachine::SwitchCause::TransceiverDaemonTimeout;
-            mSendPeerSwitchCommandFnPtr();
+            if (mComponentInitState.test(LinkProberComponent)) {
+                mSendSwitchActiveCommandCause = link_manager::ActiveStandbyStateMachine::SwitchCause::TransceiverDaemonTimeout;
+                mSendPeerSwitchCommandFnPtr();
+            }
         } else {
             MUXLOGTIMEOUT(mMuxPortConfig.getPortName(), "Unknown timeout reason!!!", mCompositeState);
         }

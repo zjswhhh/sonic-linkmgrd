@@ -997,7 +997,14 @@ TEST_F(MuxManagerTest, MissingIpv6LoopbacksDoNotBlockOtherPorts)
     mMuxManagerPtr->addOrUpdateDefaultRouteState(false, "ok");
     ASSERT_NO_THROW(pollIoService(50));
     EXPECT_EQ(DefaultRoute::OK, getDefaultRouteState("Ethernet4"));
+
+    mMuxManagerPtr->resetPckLossCount("Ethernet0");
+    mMuxManagerPtr->resetPckLossCount("Ethernet4");
+    updateLinkFailureDetectionState("Ethernet0", "Up", "NORMAL");
+    mMuxManagerPtr->processResetSuspendTimer({"Ethernet4"});
+    ASSERT_NO_THROW(pollIoService(50));
     EXPECT_FALSE(isLinkProberInitialized("Ethernet4"));
+    EXPECT_FALSE(isLinkProberInitialized("Ethernet0"));
 }
 
 TEST_F(MuxManagerTest, DefaultRouteUsesSelectedAddressFamily)
